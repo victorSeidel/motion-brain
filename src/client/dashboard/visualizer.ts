@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { Q } from "../../motion/math.js";
-export function visualizer(element: HTMLElement) {
+export function visualizer(
+  element: HTMLElement,
+  options: { showGrid?: boolean } = {},
+) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   camera.position.set(0, 1.7, 5);
@@ -32,7 +35,7 @@ export function visualizer(element: HTMLElement) {
   scene.add(paddle);
   const grid = new THREE.GridHelper(8, 16, 0x233d40, 0x152529);
   grid.position.y = -1.8;
-  scene.add(grid);
+  if (options.showGrid !== false) scene.add(grid);
   const target = new THREE.Quaternion();
   const resize = new ResizeObserver(() => {
     const w = element.clientWidth,
@@ -52,6 +55,7 @@ export function visualizer(element: HTMLElement) {
   };
   tick();
   const dispose = () => {
+    if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frame);
     resize.disconnect();
@@ -60,6 +64,8 @@ export function visualizer(element: HTMLElement) {
     (face.material as THREE.Material).dispose();
     handle.geometry.dispose();
     (handle.material as THREE.Material).dispose();
+    grid.geometry.dispose();
+    (grid.material as THREE.Material).dispose();
   };
   window.addEventListener("pagehide", dispose, { once: true });
   return {
