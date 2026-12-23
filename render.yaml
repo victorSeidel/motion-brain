@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: motion-brain
+    runtime: docker
+    plan: starter
+    healthCheckPath: /ready
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: DATABASE_PATH
+        value: /var/data/motion-brain.sqlite
+      - key: STORAGE_PERSISTENT
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOW_NULL_ORIGIN
+        value: "false"
+      - key: ALLOW_DIAGNOSTIC_ENDPOINTS
+        value: "false"
+    disk:
+      name: motion-data
+      mountPath: /var/data
+      sizeGB: 1

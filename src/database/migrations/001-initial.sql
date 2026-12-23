@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, host_hash TEXT NOT NULL, game_id TEXT NOT NULL, game_name TEXT NOT NULL, protocol TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_activity INTEGER NOT NULL, max_controllers INTEGER NOT NULL, metadata TEXT NOT NULL, host_connected INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+CREATE TABLE IF NOT EXISTS controllers(id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, token_hash TEXT NOT NULL, device_name TEXT NOT NULL, profile TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, connected INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS controllers_session ON controllers(session_id);
+CREATE TABLE IF NOT EXISTS connection_events(id INTEGER PRIMARY KEY, session_id TEXT, controller_id TEXT, event TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS events_time ON connection_events(created_at);
+CREATE TABLE IF NOT EXISTS session_metrics(session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, metrics TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS controller_profiles(id TEXT PRIMARY KEY, config TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS game_profiles(id TEXT PRIMARY KEY, config TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY, action TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS application_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT OR IGNORE INTO schema_migrations VALUES(1,unixepoch()*1000);

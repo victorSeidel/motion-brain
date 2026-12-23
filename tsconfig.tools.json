@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist/tools" },
+  "include": ["scripts/**/*.ts", "src/**/*.ts"],
+  "exclude": ["src/client"]
+}

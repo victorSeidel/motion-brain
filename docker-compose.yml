@@ -1,0 +1,21 @@
+services:
+  motion-brain:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_PATH: /app/data/motion-brain.sqlite
+      STORAGE_PERSISTENT: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - motion-brain-data:/app/data
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  motion-brain-data:

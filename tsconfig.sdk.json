@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "public/sdk",
+    "declaration": true,
+    "types": [],
+    "noEmitOnError": true
+  },
+  "include": ["src/client/MotionBrainClient.ts"]
+}
