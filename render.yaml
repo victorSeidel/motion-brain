@@ -12,6 +12,8 @@ services:
         sync: false
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      - key: CORS_ALLOWED_DOMAIN_SUFFIXES
+        value: scf.usercontent.goog
       - key: ADMIN_PASSWORD_HASH
         sync: false
       - key: TOKEN_SECRET
@@ -25,7 +27,7 @@ services:
       - key: ALLOW_NULL_ORIGIN
         value: "false"
       - key: ALLOW_DIAGNOSTIC_ENDPOINTS
-        value: "false"
+        value: "true"
     disk:
       name: motion-data
       mountPath: /var/data

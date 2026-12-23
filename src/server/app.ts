@@ -16,7 +16,11 @@ import { Metrics } from "../metrics/index.js";
 import { Gateway } from "../websocket/index.js";
 import { registerRoutes } from "../routes/index.js";
 import { AppError } from "../utils/errors.js";
-import { originAllowed } from "../middleware/origin.js";
+import {
+  evaluateOrigin,
+  logOriginDecision,
+  publicIntegrationPath,
+} from "../middleware/origin.js";
 import { RedisAdapter } from "../cache/redis.js";
 import { randomUUID } from "node:crypto";
 import { logRedactionPaths } from "../logging/index.js";
@@ -55,6 +59,44 @@ export async function buildApp(config: Config = loadConfig()) {
     },
     permissionsPolicy: undefined,
   } as any);
+  // Mark upgrade requests before Origin/CORS hooks can reject them, so the
+  // WebSocket plugin also closes rejected HTTP upgrade sockets correctly.
+  await app.register(websocket, {
+    options: {
+      maxPayload: config.MAX_WS_PAYLOAD_BYTES,
+      perMessageDeflate: false,
+    },
+  });
+  app.decorateRequest("motionStart", 0);
+  app.decorateRequest("originDecision", null);
+  // Runs before CORS can terminate OPTIONS, and before either WS route upgrades.
+  app.addHook("onRequest", async (req) => {
+    req.motionStart = performance.now();
+    metrics.inc("http_requests_total");
+    req.originDecision = evaluateOrigin(req.headers.origin, config);
+    const upgrade = req.headers.upgrade?.toLowerCase() === "websocket";
+    logOriginDecision(req.log, req.originDecision, {
+      transport: upgrade ? "websocket" : "http",
+      httpStatus: null,
+      ...(upgrade ? { websocketUpgradeResult: "pending" as const } : {}),
+    });
+    if (!req.originDecision.allowed)
+      throw new AppError("ORIGIN_DENIED", "Origin is not allowed.", 403);
+  });
+  app.addHook("onResponse", async (req, reply) => {
+    metrics.observe("http_duration_ms", performance.now() - req.motionStart);
+    if (reply.statusCode >= 400) metrics.inc("http_errors_total");
+    const upgrade = req.headers.upgrade?.toLowerCase() === "websocket";
+    logOriginDecision(
+      req.log,
+      req.originDecision ?? evaluateOrigin(req.headers.origin, config),
+      {
+        transport: upgrade ? "websocket" : "http",
+        httpStatus: reply.statusCode,
+        ...(upgrade ? { websocketUpgradeResult: "rejected" as const } : {}),
+      },
+    );
+  });
   app.addHook("onSend", async (req, reply, payload) => {
     reply.header("x-request-id", req.id);
     reply.header(
@@ -63,10 +105,13 @@ export async function buildApp(config: Config = loadConfig()) {
     );
     if (req.url.startsWith("/api/") || req.url === "/metrics")
       reply.header("cache-control", "no-store");
+    if (publicIntegrationPath(req.url.split("?")[0]))
+      reply.header("cross-origin-resource-policy", "cross-origin");
     return payload;
   });
   await app.register(cors, {
-    origin: (origin, cb) => cb(null, originAllowed(origin, config)),
+    // Reflect the actual permitted origin, including when wildcard policy is enabled.
+    origin: (origin, cb) => cb(null, evaluateOrigin(origin, config).allowed),
     credentials: false,
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: [
@@ -106,58 +151,37 @@ export async function buildApp(config: Config = loadConfig()) {
     },
   });
   await app.register(swaggerUI, { routePrefix: "/docs" });
-  await app.register(websocket, {
-    options: {
-      maxPayload: config.MAX_WS_PAYLOAD_BYTES,
-      perMessageDeflate: false,
-    },
-  });
   describeRoutes(app);
   const gateway = new Gateway(app, sessions, metrics, config);
   gateway.register();
   registerRoutes(app, config, sessions, metrics, gateway);
   app.get("/openapi.json", () => app.swagger());
-  app.addHook("onRequest", async (req) => {
-    (req as any).motionStart = performance.now();
-    metrics.inc("http_requests_total");
-    if (!originAllowed(req.headers.origin, config))
-      throw new AppError("ORIGIN_DENIED", "Origin is not allowed.", 403);
-  });
-  app.addHook("onResponse", async (req, reply) => {
-    metrics.observe(
-      "http_duration_ms",
-      performance.now() - (req as any).motionStart,
-    );
-    if (reply.statusCode >= 400) metrics.inc("http_errors_total");
-  });
   app.setErrorHandler<import("fastify").FastifyError>((error, req, reply) => {
     const status = error instanceof ZodError ? 400 : (error.statusCode ?? 500);
     metrics.inc("errors_total");
     if (status >= 500) req.log.error({ err: error }, "Request failed");
-    reply
-      .status(status)
-      .send({
-        success: false,
-        error: {
-          code:
-            error instanceof AppError
-              ? error.code
-              : error instanceof ZodError || error.validation
-                ? "VALIDATION_ERROR"
-                : status === 429
-                  ? "RATE_LIMIT"
-                  : status >= 500
-                    ? "INTERNAL_ERROR"
-                    : "REQUEST_ERROR",
-          message:
-            status >= 500
-              ? "The service could not complete this request."
-              : error instanceof ZodError
-                ? "Request validation failed."
-                : error.message,
-          requestId: req.id,
-        },
-      });
+    reply.status(status).send({
+      success: false,
+      error: {
+        code:
+          error instanceof AppError
+            ? error.code
+            : error instanceof ZodError || error.validation
+              ? "VALIDATION_ERROR"
+              : status === 429
+                ? "RATE_LIMIT"
+                : status >= 500
+                  ? "INTERNAL_ERROR"
+                  : "REQUEST_ERROR",
+        message:
+          status >= 500
+            ? "The service could not complete this request."
+            : error instanceof ZodError
+              ? "Request validation failed."
+              : error.message,
+        requestId: req.id,
+      },
+    });
   });
   const root = resolve("dist/public");
   if (existsSync(root)) {
@@ -169,30 +193,26 @@ export async function buildApp(config: Config = loadConfig()) {
         !req.url.startsWith("/ws")
       )
         return reply.sendFile("index.html");
-      return reply
-        .code(404)
-        .send({
-          success: false,
-          error: {
-            code: "NOT_FOUND",
-            message: "Endpoint not found.",
-            requestId: req.id,
-          },
-        });
+      return reply.code(404).send({
+        success: false,
+        error: {
+          code: "NOT_FOUND",
+          message: "Endpoint not found.",
+          requestId: req.id,
+        },
+      });
     });
   } else
     app.setNotFoundHandler((req, reply) =>
-      reply
-        .code(404)
-        .send({
-          success: false,
-          error: {
-            code: "NOT_FOUND",
-            message:
-              "Endpoint not found. Build the frontend before serving browser pages.",
-            requestId: req.id,
-          },
-        }),
+      reply.code(404).send({
+        success: false,
+        error: {
+          code: "NOT_FOUND",
+          message:
+            "Endpoint not found. Build the frontend before serving browser pages.",
+          requestId: req.id,
+        },
+      }),
     );
   let redis: RedisAdapter | undefined;
   if (config.CACHE_DRIVER === "redis") {

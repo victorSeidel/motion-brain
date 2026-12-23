@@ -1,10 +1,14 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import type { Config } from "../config/index.js";
 import type { Sessions } from "../sessions/index.js";
 import type { Metrics } from "../metrics/index.js";
 import { authSchema, motionSchema, messages } from "../validation/index.js";
-import { originAllowed } from "../middleware/origin.js";
+import {
+  originAllowed,
+  evaluateOrigin,
+  logOriginDecision,
+} from "../middleware/origin.js";
 import { id } from "../security/index.js";
 import { MemoryCache } from "../cache/index.js";
 import { AppError } from "../utils/errors.js";
@@ -88,13 +92,26 @@ export class Gateway {
     this.flushTimer.unref();
   }
   register() {
-    this.app.get("/ws", { websocket: true }, (socket, req) =>
-      this.accept(socket, req.headers.origin, req.ip),
-    );
+    this.app.get("/ws", { websocket: true }, (socket, req) => {
+      this.logUpgrade(req);
+      this.accept(socket, req.headers.origin, req.ip);
+    });
     if (this.config.ALLOW_DIAGNOSTIC_ENDPOINTS)
-      this.app.get("/ws/diagnostics", { websocket: true }, (socket, req) =>
-        this.diagnostic(socket, req.headers.origin, req.ip),
-      );
+      this.app.get("/ws/diagnostics", { websocket: true }, (socket, req) => {
+        this.logUpgrade(req);
+        this.diagnostic(socket, req.headers.origin, req.ip);
+      });
+  }
+  private logUpgrade(req: FastifyRequest) {
+    logOriginDecision(
+      req.log,
+      req.originDecision ?? evaluateOrigin(req.headers.origin, this.config),
+      {
+        transport: "websocket",
+        httpStatus: 101,
+        websocketUpgradeResult: "accepted",
+      },
+    );
   }
   private admission(socket: WebSocket, origin: string | undefined, ip: string) {
     if (!originAllowed(origin, this.config)) {

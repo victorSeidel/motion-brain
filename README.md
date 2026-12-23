@@ -2,7 +2,7 @@
 
 Self-hosted, native WebSocket infrastructure connecting physical smartphone sensors to browser games. One Fastify server serves a mobile controller, host test bench, protected admin console, REST API, Swagger UI and static SDK. SQLite persists sessions and credentials; bounded memory carries motion. No game physics, account provider, Socket.IO or Playground SDK is required.
 
-**Verification status:** strict typecheck, ESLint, production build and all 39 Vitest tests passed. Actual REST/WebSocket integration and a local synthetic load test passed. The complete npm lockfile is included. No physical-device, Google Playground or public deployment acceptance is claimed. See the [verification record](docs/VERIFICATION.md).
+**Verification status:** strict typecheck, ESLint, production build and all 112 Vitest tests passed, including Google Playground origin/CORS compatibility over HTTP, SSE and real WebSocket handshakes. Actual REST/WebSocket integration and a local synthetic load test passed. The complete npm lockfile is included. No physical-device, published Google Playground or public deployment acceptance is claimed. See the [verification record](docs/VERIFICATION.md).
 
 ## Run
 
@@ -67,7 +67,7 @@ brain.connect();
 // On deliberate game end: await brain.closeSession();
 ```
 
-If script imports are restricted, [examples/playground-native.js](examples/playground-native.js) is a copy-paste native fetch/WebSocket host with reconnection and cleanup. It loads no external code. The [exact protocol](docs/PROTOCOL.md) defines authentication, role permissions, data units, orientation conventions, errors and timing limits. Google Playground opaque iframe origins require explicit `ALLOW_NULL_ORIGIN=true`. CORS is not authentication.
+If script imports are restricted, [examples/playground-native.js](examples/playground-native.js) is a copy-paste native fetch/WebSocket host with reconnection and cleanup. It loads no external code. The [exact protocol](docs/PROTOCOL.md) defines authentication, role permissions, data units, orientation conventions, errors and timing limits. Dynamic Google Playground HTTPS origins use `CORS_ALLOWED_DOMAIN_SUFFIXES=scf.usercontent.goog`; only genuinely opaque `Origin: null` requests need `ALLOW_NULL_ORIGIN=true`. CORS is not authentication. See the [Render origin configuration and diagnosis](docs/PLAYGROUND-ORIGINS.md).
 
 ## Layout
 

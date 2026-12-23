@@ -8,6 +8,7 @@ import { passwordValid } from "../security/index.js";
 import { AppError } from "../utils/errors.js";
 import { profiles } from "../controllers/profiles.js";
 import { z } from "zod";
+import { evaluateOrigin, logOriginDecision } from "../middleware/origin.js";
 export function registerRoutes(
   app: FastifyInstance,
   c: Config,
@@ -231,12 +232,23 @@ export function registerRoutes(
           throw new AppError("CAPACITY", "Stream capacity", 503);
         streams++;
         openStreams.add(reply.raw);
+        logOriginDecision(
+          req.log,
+          req.originDecision ?? evaluateOrigin(req.headers.origin, c),
+          { transport: "sse", httpStatus: 200 },
+        );
         reply.hijack();
+        // Hijacked SSE responses bypass onSend; preserve CORS, Vary and Helmet headers.
+        for (const [name, value] of Object.entries(reply.getHeaders()))
+          if (value !== undefined)
+            reply.raw.setHeader(
+              name,
+              Array.isArray(value) ? value.map(String) : String(value),
+            );
         reply.raw.writeHead(200, {
           "content-type": "text/event-stream",
           "cache-control": "no-cache",
-          "access-control-allow-origin":
-            req.headers.origin ?? new URL(c.PUBLIC_BASE_URL).origin,
+          "cross-origin-resource-policy": "cross-origin",
           "x-accel-buffering": "no",
           "x-request-id": req.id,
         });

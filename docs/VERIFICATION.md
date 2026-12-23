@@ -1,5 +1,9 @@
 # Verification record
 
+## Google Playground origin compatibility regression
+
+The updated source passed `npm run typecheck`, `npm run lint`, `npm run build`, and all 112 Vitest tests in seven files (13.39 seconds). New coverage includes the exact observed Google Playground origin, another generated origin, null opt-in/opt-out, the Render service origin, localhost and the malicious suffix lookalike. Actual HTTP requests, OPTIONS without credentials, SSE and native WebSocket handshakes on both /ws and /ws/diagnostics passed. A Playground-origin host and same-origin controller authenticated separately, forwarded an explicitly marked manual protocol sample and exchanged feedback. Unauthorized and unauthenticated clients remained denied; public error CORS and restrictive admin/metrics headers passed. Malformed-origin debug logging was checked for secret redaction. Rejected upgrade sockets are closed correctly and server shutdown completes. The earlier full-stack/load record below remains historical; no new public Render deployment or published Playground/browser/device test was performed.
+
 Environment: Windows PowerShell, Node v22.16.0, npm 11.21.3. Commands run from the project root.
 
 | Check                                 | Actual result                                                                                                                                                 |
